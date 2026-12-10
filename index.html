@@ -244,7 +244,7 @@
     $('startCleanBtn').addEventListener('click', () => { if (selectedFile) processWithProPainter(); });
 
     function getCornerBox(w, h) {
-      const isLarge = (w > 1024 and h > 1024);
+      const isLarge = (w > 1024 && h > 1024);
       let bw = isLarge ? 96 : 48;
       let bh = isLarge ? 96 : 48;
       const margin = isLarge ? 64 : 32;
