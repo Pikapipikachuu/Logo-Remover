@@ -1,0 +1,477 @@
+
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Logo Remover</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Nunito', 'sans-serif'] },
+          colors: {
+            coral: '#E07A5F',
+            sage: '#81B29A',
+            day: { bg: '#FAF7F2', card: '#FFFFFF', soft: '#F1ECE4', text: '#2D2A26', muted: '#7A736B' },
+            night: { bg: '#161412', card: '#1F1C19', soft: '#2A2622', text: '#F4EFEA', muted: '#9E958C' }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; }
+    body { font-family: 'Nunito', sans-serif; overscroll-behavior-y: none; }
+    .cozy-shadow { box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.25); }
+  </style>
+</head>
+<body class="bg-day-bg dark:bg-night-bg text-day-text dark:text-night-text min-h-screen transition-colors duration-200 flex flex-col items-center px-3 py-5 sm:py-8">
+
+  <main class="w-full max-w-md bg-day-card dark:bg-night-card rounded-3xl p-5 sm:p-6 cozy-shadow border border-day-soft dark:border-night-soft">
+    
+    <!-- Header -->
+    <header class="flex items-center justify-between mb-5">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-2xl bg-coral flex items-center justify-center text-white shadow-md">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 00-2.456 2.456z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg font-extrabold leading-tight">Logo Remover</h1>
+          <p class="text-xs text-day-muted dark:text-night-muted font-semibold">Clean AI logos effortlessly</p>
+        </div>
+      </div>
+      <button id="themeBtn" type="button" aria-label="Toggle theme" class="w-10 h-10 rounded-2xl bg-day-soft dark:bg-night-soft flex items-center justify-center text-day-text dark:text-night-text hover:opacity-80 transition">
+        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" />
+        </svg>
+      </button>
+    </header>
+
+    <!-- Upload View -->
+    <section id="uploadView" class="space-y-4">
+      <label for="fileInput" class="block cursor-pointer rounded-3xl border-2 border-dashed border-coral/50 hover:border-coral bg-day-soft/50 dark:bg-night-soft/40 p-8 text-center transition">
+        <div class="w-14 h-14 mx-auto mb-3 rounded-2xl bg-coral/15 text-coral flex items-center justify-center">
+          <svg class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+          </svg>
+        </div>
+        <p class="text-base font-extrabold mb-1">Tap to select Video or Photo</p>
+        <p class="text-xs text-day-muted dark:text-night-muted font-semibold">MP4, MOV, WebM, JPG, PNG • 1x Speed + Audio</p>
+        <input id="fileInput" type="file" accept="video/*,image/*" class="hidden" />
+      </label>
+
+      <!-- 3 AI Watermark Presets -->
+      <div class="grid grid-cols-3 gap-2">
+        <button type="button" data-mode="gemini" class="mode-btn p-2.5 rounded-2xl text-center bg-coral text-white shadow-sm transition">
+          <p class="text-xs font-extrabold">Gemini / Veo</p>
+          <p class="text-[10px] opacity-85 font-semibold">Sparkle Star</p>
+        </button>
+        <button type="button" data-mode="heygen" class="mode-btn p-2.5 rounded-2xl text-center bg-day-soft dark:bg-night-soft text-day-text dark:text-night-text transition">
+          <p class="text-xs font-extrabold">HeyGen / Sora</p>
+          <p class="text-[10px] text-day-muted dark:text-night-muted font-semibold">Badge Pill</p>
+        </button>
+        <button type="button" data-mode="custom" class="mode-btn p-2.5 rounded-2xl text-center bg-day-soft dark:bg-night-soft text-day-text dark:text-night-text transition">
+          <p class="text-xs font-extrabold">TikTok / Reels</p>
+          <p class="text-[10px] text-day-muted dark:text-night-muted font-semibold">Corner Tag</p>
+        </button>
+      </div>
+
+      <!-- Corner Selector -->
+      <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+        <span class="text-xs font-bold text-day-muted dark:text-night-muted mr-1">Corner:</span>
+        <button type="button" data-corner="br" class="corner-btn px-3 py-1.5 rounded-xl text-xs font-extrabold bg-coral text-white transition">Bottom-Right</button>
+        <button type="button" data-corner="bl" class="corner-btn px-3 py-1.5 rounded-xl text-xs font-extrabold bg-day-soft dark:bg-night-soft text-day-text dark:text-night-text transition">Bottom-Left</button>
+        <button type="button" data-corner="tl" class="corner-btn px-3 py-1.5 rounded-xl text-xs font-extrabold bg-day-soft dark:bg-night-soft text-day-text dark:text-night-text transition">Top-Left</button>
+        <button type="button" data-corner="tr" class="corner-btn px-3 py-1.5 rounded-xl text-xs font-extrabold bg-day-soft dark:bg-night-soft text-day-text dark:text-night-text transition">Top-Right</button>
+      </div>
+    </section>
+
+    <!-- Processing & Result View -->
+    <section id="workView" class="hidden space-y-4">
+      <div class="flex items-center justify-between">
+        <button id="backBtn" type="button" class="px-3.5 py-2 rounded-xl bg-day-soft dark:bg-night-soft text-xs font-extrabold hover:opacity-80 transition">← Back</button>
+        <span id="headerPresetBadge" class="text-xs font-extrabold text-coral">Gemini Logo Remover</span>
+      </div>
+
+      <div class="p-3 rounded-2xl bg-day-soft/70 dark:bg-night-soft/70 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-coral animate-pulse"></span>
+          <span id="statusText" class="text-xs font-bold">Verify target spot & tap Remove</span>
+        </div>
+      </div>
+
+      <!-- Target Preview & Fine Offset -->
+      <div id="previewBox" class="p-3 rounded-2xl bg-day-soft/60 dark:bg-night-soft/60 space-y-2.5">
+        <div class="flex justify-between text-[10px] font-extrabold uppercase">
+          <span class="text-coral">Target Spot Preview</span>
+          <span class="text-day-muted dark:text-night-muted">Tap box if shifted</span>
+        </div>
+        <canvas id="targetLoupe" class="w-36 h-36 mx-auto rounded-xl bg-black/20 cursor-crosshair block"></canvas>
+        <button id="startCleanBtn" type="button" class="w-full py-3 rounded-2xl bg-coral text-white text-xs font-extrabold shadow-md hover:opacity-90 transition">✨ Remove Watermark</button>
+      </div>
+
+      <div id="progressCard" class="hidden p-3.5 rounded-2xl bg-day-soft/60 dark:bg-night-soft/60 space-y-2">
+        <div class="flex justify-between text-xs font-extrabold">
+          <span id="progressLabel">Removing</span>
+          <span id="progressPct" class="text-coral">0s</span>
+        </div>
+        <div class="w-full h-2.5 rounded-full bg-day-card dark:bg-night-card overflow-hidden">
+          <div id="progressBar" class="h-full bg-gradient-to-r from-coral to-sage rounded-full transition-all duration-500" style="width: 12%"></div>
+        </div>
+      </div>
+
+      <div id="errorCard" class="hidden p-3.5 rounded-2xl bg-coral/15 border border-coral/40 text-xs font-bold text-coral space-y-2">
+        <p id="errorMsg">Could not reach processing server.</p>
+        <button id="retryBtn" type="button" class="px-3 py-1.5 rounded-xl bg-coral text-white text-xs font-extrabold">Try Again</button>
+      </div>
+
+      <div id="resultCard" class="hidden space-y-3">
+        <div class="rounded-2xl overflow-hidden bg-black/30 border border-day-soft dark:border-night-soft">
+          <video id="resultVideo" controls playsinline class="hidden w-full max-h-80 object-contain mx-auto"></video>
+          <img id="resultImage" alt="Cleaned output" class="hidden w-full max-h-80 object-contain mx-auto" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <button id="anotherBtn" type="button" class="py-3 rounded-2xl bg-day-soft dark:bg-night-soft text-xs font-extrabold hover:opacity-80 transition">Clean Another</button>
+          <a id="downloadBtn" download="clean_output.mp4" class="py-3 rounded-2xl bg-coral text-white text-xs font-extrabold text-center shadow-md hover:opacity-90 transition cursor-pointer">Download Clean</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { Client } from "https://cdn.jsdelivr.net/npm/@gradio/client/+esm";
+
+    // Hidden ProPainter Server Endpoint
+    const SERVER_URL = "https://cdd26db0bfc603e077.gradio.live";
+
+    let selectedMode = 'gemini';
+    let selectedCorner = 'br';
+    let selectedFile = null;
+    let activeBlobUrl = null;
+    let manualOffset = { dx: 0, dy: 0 };
+    let firstFrameCanvas = null;
+    let currentBox = null;
+    let progressTimer = null;
+    let typingTimer = null;
+
+    const uploadView = document.getElementById('uploadView');
+    const workView = document.getElementById('workView');
+    const fileInput = document.getElementById('fileInput');
+    const targetLoupe = document.getElementById('targetLoupe');
+    const previewBox = document.getElementById('previewBox');
+    const startCleanBtn = document.getElementById('startCleanBtn');
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+    const progressCard = document.getElementById('progressCard');
+    const progressLabel = document.getElementById('progressLabel');
+    const progressPct = document.getElementById('progressPct');
+    const progressBar = document.getElementById('progressBar');
+    const errorCard = document.getElementById('errorCard');
+    const errorMsg = document.getElementById('errorMsg');
+    const resultCard = document.getElementById('resultCard');
+    const resultVideo = document.getElementById('resultVideo');
+    const resultImage = document.getElementById('resultImage');
+    const downloadBtn = document.getElementById('downloadBtn');
+    const headerPresetBadge = document.getElementById('headerPresetBadge');
+
+    document.getElementById('themeBtn').addEventListener('click', () => {
+      document.documentElement.classList.toggle('dark');
+    });
+
+    document.querySelectorAll('.mode-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectedMode = btn.dataset.mode;
+        manualOffset = { dx: 0, dy: 0 };
+        const labels = {
+          gemini: 'Gemini Logo Remover',
+          heygen: 'HeyGen / Sora Remover',
+          custom: 'TikTok / Reels Remover'
+        };
+        headerPresetBadge.textContent = labels[selectedMode] || 'Logo Remover';
+        document.querySelectorAll('.mode-btn').forEach(b => {
+          const active = b.dataset.mode === selectedMode;
+          b.className = active
+            ? 'mode-btn p-2.5 rounded-2xl text-center bg-coral text-white shadow-sm transition'
+            : 'mode-btn p-2.5 rounded-2xl text-center bg-day-soft dark:bg-night-soft text-day-text dark:text-night-text transition';
+        });
+      });
+    });
+
+    document.querySelectorAll('.corner-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectedCorner = btn.dataset.corner;
+        manualOffset = { dx: 0, dy: 0 };
+        document.querySelectorAll('.corner-btn').forEach(b => {
+          const active = b.dataset.corner === selectedCorner;
+          b.className = active
+            ? 'corner-btn px-3 py-1.5 rounded-xl text-xs font-extrabold bg-coral text-white transition'
+            : 'corner-btn px-3 py-1.5 rounded-xl text-xs font-extrabold bg-day-soft dark:bg-night-soft text-day-text dark:text-night-text transition';
+        });
+      });
+    });
+
+    function getWatermarkBox(w, h) {
+      const isLarge = w > 1024 && h > 1024;
+      let bw = isLarge ? 96 : 48;
+      let bh = isLarge ? 96 : 48;
+      const margin = isLarge ? 64 : 32;
+
+      if (selectedMode === 'heygen') {
+        bw = Math.round(w * (isLarge ? 0.14 : 0.18));
+        bh = Math.round(h * 0.055);
+      } else if (selectedMode === 'custom') {
+        bw = Math.round(w * (isLarge ? 0.16 : 0.21));
+        bh = Math.round(h * 0.07);
+      }
+
+      let x = w - bw - margin;
+      let y = h - bh - margin;
+      if (selectedCorner === 'bl') { x = margin; y = h - bh - margin; }
+      else if (selectedCorner === 'tl') { x = margin; y = margin; }
+      else if (selectedCorner === 'tr') { x = w - bw - margin; y = margin; }
+
+      return {
+        x: Math.round(Math.max(0, Math.min(w - bw, x + manualOffset.dx))),
+        y: Math.round(Math.max(0, Math.min(h - bh, y + manualOffset.dy))),
+        w: bw,
+        h: bh
+      };
+    }
+
+    function drawPreviewLoupe() {
+      if (!firstFrameCanvas) return;
+      const w = firstFrameCanvas.width;
+      const h = firstFrameCanvas.height;
+      currentBox = getWatermarkBox(w, h);
+
+      const pad = Math.round(Math.max(currentBox.w, currentBox.h) * 0.6);
+      const sx = Math.max(0, currentBox.x - pad);
+      const sy = Math.max(0, currentBox.y - pad);
+      const sw = Math.min(w - sx, currentBox.w + pad * 2);
+      const sh = Math.min(h - sy, currentBox.h + pad * 2);
+
+      targetLoupe.width = 160;
+      targetLoupe.height = 160;
+      const ctx = targetLoupe.getContext('2d');
+      ctx.drawImage(firstFrameCanvas, sx, sy, sw, sh, 0, 0, 160, 160);
+      ctx.strokeStyle = '#E07A5F';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([4, 4]);
+      ctx.strokeRect(
+        ((currentBox.x - sx) / sw) * 160,
+        ((currentBox.y - sy) / sh) * 160,
+        (currentBox.w / sw) * 160,
+        (currentBox.h / sh) * 160
+      );
+    }
+
+    targetLoupe.addEventListener('click', (e) => {
+      if (!currentBox) return;
+      const rect = targetLoupe.getBoundingClientRect();
+      const clickX = (e.clientX - rect.left) / rect.width;
+      const clickY = (e.clientY - rect.top) / rect.height;
+      const span = Math.max(currentBox.w, currentBox.h) * 2.2;
+      manualOffset.dx += Math.round((clickX - 0.5) * span);
+      manualOffset.dy += Math.round((clickY - 0.5) * span);
+      drawPreviewLoupe();
+    });
+
+    function resetUI() {
+      if (progressTimer) clearInterval(progressTimer);
+      if (typingTimer) clearInterval(typingTimer);
+      if (activeBlobUrl) {
+        URL.revokeObjectURL(activeBlobUrl);
+        activeBlobUrl = null;
+      }
+      resultVideo.pause();
+      resultVideo.removeAttribute('src');
+      resultVideo.load();
+      resultVideo.classList.add('hidden');
+      resultImage.classList.add('hidden');
+      resultCard.classList.add('hidden');
+      errorCard.classList.add('hidden');
+      progressCard.classList.add('hidden');
+      previewBox.classList.remove('hidden');
+      manualOffset = { dx: 0, dy: 0 };
+      fileInput.value = '';
+    }
+
+    document.getElementById('backBtn').addEventListener('click', () => {
+      resetUI();
+      workView.classList.add('hidden');
+      uploadView.classList.remove('hidden');
+    });
+
+    document.getElementById('anotherBtn').addEventListener('click', () => {
+      resetUI();
+      workView.classList.add('hidden');
+      uploadView.classList.remove('hidden');
+    });
+
+    fileInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      selectedFile = file;
+      manualOffset = { dx: 0, dy: 0 };
+
+      uploadView.classList.add('hidden');
+      workView.classList.remove('hidden');
+      previewBox.classList.remove('hidden');
+      resultCard.classList.add('hidden');
+      errorCard.classList.add('hidden');
+      progressCard.classList.add('hidden');
+      statusDot.className = 'w-2.5 h-2.5 rounded-full bg-sage';
+      statusText.textContent = 'Verify target spot & tap Remove';
+
+      const url = URL.createObjectURL(file);
+      if (file.type.startsWith('image/')) {
+        const img = new Image();
+        img.onload = () => {
+          firstFrameCanvas = document.createElement('canvas');
+          firstFrameCanvas.width = img.naturalWidth;
+          firstFrameCanvas.height = img.naturalHeight;
+          firstFrameCanvas.getContext('2d').drawImage(img, 0, 0);
+          URL.revokeObjectURL(url);
+          drawPreviewLoupe();
+        };
+        img.src = url;
+      } else {
+        const vid = document.createElement('video');
+        vid.muted = true;
+        vid.playsInline = true;
+        vid.preload = 'auto';
+        let captured = false;
+
+        const captureFirstFrame = () => {
+          if (captured || !vid.videoWidth || !vid.videoHeight) return;
+          captured = true;
+          firstFrameCanvas = document.createElement('canvas');
+          firstFrameCanvas.width = vid.videoWidth;
+          firstFrameCanvas.height = vid.videoHeight;
+          firstFrameCanvas.getContext('2d').drawImage(vid, 0, 0);
+          URL.revokeObjectURL(url);
+          drawPreviewLoupe();
+        };
+
+        vid.onloadeddata = () => {
+          if (vid.readyState >= 2) {
+            vid.currentTime = 0.05;
+          }
+        };
+        vid.onseeked = captureFirstFrame;
+        vid.oncanplay = () => {
+          setTimeout(captureFirstFrame, 120);
+        };
+        vid.src = url;
+        vid.load();
+      }
+    });
+
+    async function runProPainterJob() {
+      const rawUrl = SERVER_URL.trim().replace(/\/+$/, '');
+      if (!selectedFile) return;
+
+      previewBox.classList.add('hidden');
+      errorCard.classList.add('hidden');
+      resultCard.classList.add('hidden');
+      progressCard.classList.remove('hidden');
+      statusDot.className = 'w-2.5 h-2.5 rounded-full bg-coral animate-pulse';
+      statusText.textContent = 'Processing...';
+
+      const startTime = Date.now();
+      progressBar.style.width = '12%';
+      progressPct.textContent = '0s';
+
+      const modeWord = selectedMode === 'gemini' ? 'Gemini' : selectedMode === 'heygen' ? 'HeyGen' : 'Corner';
+      const steps = [
+        'Removing',
+        `Removing ${modeWord}`,
+        `Removing ${modeWord} watermark`
+      ];
+      let stepIdx = 0;
+      let dotCount = 0;
+      progressLabel.textContent = steps[0];
+
+      if (typingTimer) clearInterval(typingTimer);
+      typingTimer = setInterval(() => {
+        if (stepIdx < steps.length - 1) {
+          stepIdx++;
+          progressLabel.textContent = steps[stepIdx];
+        } else {
+          dotCount = (dotCount % 6) + 1;
+          progressLabel.textContent = `${steps[steps.length - 1]}${'.'.repeat(dotCount)}`;
+        }
+      }, 950);
+
+      if (progressTimer) clearInterval(progressTimer);
+      progressTimer = setInterval(() => {
+        const elapsed = Math.floor((Date.now() - startTime) / 1000);
+        const barPct = Math.min(96, 12 + Math.round(elapsed * 1.1));
+        progressBar.style.width = `${barPct}%`;
+        progressPct.textContent = `${elapsed}s`;
+      }, 1000);
+
+      try {
+        const app = await Client.connect(rawUrl);
+        const result = await app.predict('/clean_watermark', [
+          selectedFile,
+          selectedMode,
+          selectedCorner,
+          manualOffset.dx,
+          manualOffset.dy
+        ]);
+
+        clearInterval(progressTimer);
+        clearInterval(typingTimer);
+        const outPayload = result?.data?.[0];
+        const outUrl = typeof outPayload === 'string' ? outPayload : outPayload?.url;
+        if (!outUrl) throw new Error('Empty response from server.');
+
+        const resp = await fetch(outUrl);
+        const blob = await resp.blob();
+        if (activeBlobUrl) URL.revokeObjectURL(activeBlobUrl);
+        activeBlobUrl = URL.createObjectURL(blob);
+
+        progressBar.style.width = '100%';
+        progressPct.textContent = 'Done';
+        statusDot.className = 'w-2.5 h-2.5 rounded-full bg-sage';
+        statusText.textContent = 'Watermark Removed!';
+
+        progressCard.classList.add('hidden');
+        resultCard.classList.remove('hidden');
+
+        if (selectedFile.type.startsWith('image/')) {
+          resultImage.src = activeBlobUrl;
+          resultImage.classList.remove('hidden');
+          downloadBtn.href = activeBlobUrl;
+          downloadBtn.download = 'clean_photo.png';
+        } else {
+          resultVideo.src = activeBlobUrl;
+          resultVideo.classList.remove('hidden');
+          downloadBtn.href = activeBlobUrl;
+          downloadBtn.download = 'clean_video.mp4';
+        }
+      } catch (err) {
+        clearInterval(progressTimer);
+        clearInterval(typingTimer);
+        progressCard.classList.add('hidden');
+        errorCard.classList.remove('hidden');
+        statusDot.className = 'w-2.5 h-2.5 rounded-full bg-coral';
+        statusText.textContent = 'Connection error';
+        errorMsg.textContent = `Server error: ${err?.message || 'Could not reach server.'}`;
+      }
+    }
+
+    startCleanBtn.addEventListener('click', runProPainterJob);
+    document.getElementById('retryBtn').addEventListener('click', runProPainterJob);
+  </script>
+</body>
+</html>
