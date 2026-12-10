@@ -129,7 +129,7 @@
       </div>
 
       <div id="errorCard" class="hidden p-3.5 rounded-2xl bg-coral/15 border border-coral/40 text-xs font-bold text-coral space-y-2">
-        <p id="errorMsg">Could not reach processing server.</p>
+        <p id="errorMsg">Could not reach ProPainter server.</p>
         <button id="retryBtn" type="button" class="px-3 py-1.5 rounded-xl bg-coral text-white text-xs font-extrabold">Try Again</button>
       </div>
 
@@ -147,60 +147,55 @@
   </main>
 
   <script type="module">
-    import { Client } from "https://cdn.jsdelivr.net/npm/@gradio/client/+esm";
+    const FALLBACK_SERVER_URL = "https://9c2b19e4e6b86e84f0.gradio.live";
 
-    // Hidden ProPainter Server Endpoint
-    const SERVER_URL = "https://cdd26db0bfc603e077.gradio.live";
+    async function getActiveServerUrl() {
+      try {
+        const res = await fetch(`./server.json?t=${Date.now()}`, { cache: "no-store" });
+        if (res.ok) {
+          const data = await res.json();
+          if (data && typeof data.url === "string" && data.url.startsWith("http")) {
+            return data.url.trim().replace(/\/+$/, "");
+          }
+        }
+      } catch (_) {}
+      return FALLBACK_SERVER_URL.trim().replace(/\/+$/, "");
+    }
 
     let selectedMode = 'gemini';
     let selectedCorner = 'br';
     let selectedFile = null;
     let activeBlobUrl = null;
+    let previewImgSource = null;
+    let mediaDims = { w: 0, h: 0 };
     let manualOffset = { dx: 0, dy: 0 };
-    let firstFrameCanvas = null;
-    let currentBox = null;
-    let progressTimer = null;
-    let typingTimer = null;
 
-    const uploadView = document.getElementById('uploadView');
-    const workView = document.getElementById('workView');
-    const fileInput = document.getElementById('fileInput');
-    const targetLoupe = document.getElementById('targetLoupe');
-    const previewBox = document.getElementById('previewBox');
-    const startCleanBtn = document.getElementById('startCleanBtn');
-    const statusDot = document.getElementById('statusDot');
-    const statusText = document.getElementById('statusText');
-    const progressCard = document.getElementById('progressCard');
-    const progressLabel = document.getElementById('progressLabel');
-    const progressPct = document.getElementById('progressPct');
-    const progressBar = document.getElementById('progressBar');
-    const errorCard = document.getElementById('errorCard');
-    const errorMsg = document.getElementById('errorMsg');
-    const resultCard = document.getElementById('resultCard');
-    const resultVideo = document.getElementById('resultVideo');
-    const resultImage = document.getElementById('resultImage');
-    const downloadBtn = document.getElementById('downloadBtn');
-    const headerPresetBadge = document.getElementById('headerPresetBadge');
+    const PRESET_TITLES = {
+      gemini: 'Gemini Logo Remover',
+      heygen: 'HeyGen / Sora Remover',
+      custom: 'TikTok / Reels Remover'
+    };
 
-    document.getElementById('themeBtn').addEventListener('click', () => {
-      document.documentElement.classList.toggle('dark');
-    });
+    const $ = (id) => document.getElementById(id);
+    const uploadView = $('uploadView'), workView = $('workView'), fileInput = $('fileInput');
+    const statusDot = $('statusDot'), statusText = $('statusText');
+    const previewBox = $('previewBox'), targetLoupe = $('targetLoupe');
+    const progressCard = $('progressCard'), progressLabel = $('progressLabel');
+    const progressPct = $('progressPct'), progressBar = $('progressBar');
+    const errorCard = $('errorCard'), errorMsg = $('errorMsg');
+    const resultCard = $('resultCard'), resultVideo = $('resultVideo');
+    const resultImage = $('resultImage'), downloadBtn = $('downloadBtn');
+
+    $('themeBtn').addEventListener('click', () => document.documentElement.classList.toggle('dark'));
 
     document.querySelectorAll('.mode-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         selectedMode = btn.dataset.mode;
-        manualOffset = { dx: 0, dy: 0 };
-        const labels = {
-          gemini: 'Gemini Logo Remover',
-          heygen: 'HeyGen / Sora Remover',
-          custom: 'TikTok / Reels Remover'
-        };
-        headerPresetBadge.textContent = labels[selectedMode] || 'Logo Remover';
+        $('headerPresetBadge').textContent = PRESET_TITLES[selectedMode] || 'Logo Remover';
         document.querySelectorAll('.mode-btn').forEach(b => {
-          const active = b.dataset.mode === selectedMode;
-          b.className = active
-            ? 'mode-btn p-2.5 rounded-2xl text-center bg-coral text-white shadow-sm transition'
-            : 'mode-btn p-2.5 rounded-2xl text-center bg-day-soft dark:bg-night-soft text-day-text dark:text-night-text transition';
+          const active = b === btn;
+          b.className = `mode-btn p-2.5 rounded-2xl text-center transition ${active ? 'bg-coral text-white shadow-sm' : 'bg-day-soft dark:bg-night-soft text-day-text dark:text-night-text'}`;
+          b.querySelector('p:last-child').className = `text-[10px] font-semibold ${active ? 'opacity-85' : 'text-day-muted dark:text-night-muted'}`;
         });
       });
     });
@@ -210,20 +205,34 @@
         selectedCorner = btn.dataset.corner;
         manualOffset = { dx: 0, dy: 0 };
         document.querySelectorAll('.corner-btn').forEach(b => {
-          const active = b.dataset.corner === selectedCorner;
-          b.className = active
-            ? 'corner-btn px-3 py-1.5 rounded-xl text-xs font-extrabold bg-coral text-white transition'
-            : 'corner-btn px-3 py-1.5 rounded-xl text-xs font-extrabold bg-day-soft dark:bg-night-soft text-day-text dark:text-night-text transition';
+          const active = b === btn;
+          b.className = `corner-btn px-3 py-1.5 rounded-xl text-xs font-extrabold transition ${active ? 'bg-coral text-white' : 'bg-day-soft dark:bg-night-soft text-day-text dark:text-night-text'}`;
         });
       });
     });
 
-    function getWatermarkBox(w, h) {
-      const isLarge = w > 1024 && h > 1024;
+    function resetToUpload() {
+      if (activeBlobUrl) { URL.revokeObjectURL(activeBlobUrl); activeBlobUrl = null; }
+      selectedFile = null;
+      previewImgSource = null;
+      manualOffset = { dx: 0, dy: 0 };
+      fileInput.value = '';
+      resultVideo.pause();
+      resultVideo.removeAttribute('src');
+      workView.classList.add('hidden');
+      uploadView.classList.remove('hidden');
+    }
+
+    $('backBtn').addEventListener('click', resetToUpload);
+    $('anotherBtn').addEventListener('click', resetToUpload);
+    $('retryBtn').addEventListener('click', () => { if (selectedFile) processWithProPainter(); });
+    $('startCleanBtn').addEventListener('click', () => { if (selectedFile) processWithProPainter(); });
+
+    function getCornerBox(w, h) {
+      const isLarge = (w > 1024 && h > 1024);
       let bw = isLarge ? 96 : 48;
       let bh = isLarge ? 96 : 48;
       const margin = isLarge ? 64 : 32;
-
       if (selectedMode === 'heygen') {
         bw = Math.round(w * (isLarge ? 0.14 : 0.18));
         bh = Math.round(h * 0.055);
@@ -231,93 +240,49 @@
         bw = Math.round(w * (isLarge ? 0.16 : 0.21));
         bh = Math.round(h * 0.07);
       }
-
-      let x = w - bw - margin;
-      let y = h - bh - margin;
+      let x = w - bw - margin, y = h - bh - margin;
       if (selectedCorner === 'bl') { x = margin; y = h - bh - margin; }
       else if (selectedCorner === 'tl') { x = margin; y = margin; }
       else if (selectedCorner === 'tr') { x = w - bw - margin; y = margin; }
-
-      return {
-        x: Math.round(Math.max(0, Math.min(w - bw, x + manualOffset.dx))),
-        y: Math.round(Math.max(0, Math.min(h - bh, y + manualOffset.dy))),
-        w: bw,
-        h: bh
-      };
+      x = Math.max(0, Math.min(w - bw, x + manualOffset.dx));
+      y = Math.max(0, Math.min(h - bh, y + manualOffset.dy));
+      return { x, y, bw, bh };
     }
 
-    function drawPreviewLoupe() {
-      if (!firstFrameCanvas) return;
-      const w = firstFrameCanvas.width;
-      const h = firstFrameCanvas.height;
-      currentBox = getWatermarkBox(w, h);
-
-      const pad = Math.round(Math.max(currentBox.w, currentBox.h) * 0.6);
-      const sx = Math.max(0, currentBox.x - pad);
-      const sy = Math.max(0, currentBox.y - pad);
-      const sw = Math.min(w - sx, currentBox.w + pad * 2);
-      const sh = Math.min(h - sy, currentBox.h + pad * 2);
-
+    function drawLoupe() {
+      const ctx = targetLoupe.getContext('2d');
       targetLoupe.width = 160;
       targetLoupe.height = 160;
-      const ctx = targetLoupe.getContext('2d');
-      ctx.drawImage(firstFrameCanvas, sx, sy, sw, sh, 0, 0, 160, 160);
+      ctx.clearRect(0, 0, 160, 160);
+      if (!mediaDims.w) return;
+      const box = getCornerBox(mediaDims.w, mediaDims.h);
+      const pad = 42;
+      const sx = Math.max(0, Math.min(mediaDims.w - (box.bw + pad * 2), box.x - pad));
+      const sy = Math.max(0, Math.min(mediaDims.h - (box.bh + pad * 2), box.y - pad));
+      const sw = Math.min(mediaDims.w - sx, box.bw + pad * 2);
+      const sh = Math.min(mediaDims.h - sy, box.bh + pad * 2);
+
+      if (previewImgSource) {
+        ctx.drawImage(previewImgSource, sx, sy, sw, sh, 0, 0, 160, 160);
+      }
       ctx.strokeStyle = '#E07A5F';
       ctx.lineWidth = 2.5;
-      ctx.setLineDash([4, 4]);
-      ctx.strokeRect(
-        ((currentBox.x - sx) / sw) * 160,
-        ((currentBox.y - sy) / sh) * 160,
-        (currentBox.w / sw) * 160,
-        (currentBox.h / sh) * 160
-      );
+      ctx.setLineDash([5, 4]);
+      ctx.strokeRect(((box.x - sx) / sw) * 160, ((box.y - sy) / sh) * 160, (box.bw / sw) * 160, (box.bh / sh) * 160);
     }
 
     targetLoupe.addEventListener('click', (e) => {
-      if (!currentBox) return;
+      if (!mediaDims.w) return;
       const rect = targetLoupe.getBoundingClientRect();
-      const clickX = (e.clientX - rect.left) / rect.width;
-      const clickY = (e.clientY - rect.top) / rect.height;
-      const span = Math.max(currentBox.w, currentBox.h) * 2.2;
-      manualOffset.dx += Math.round((clickX - 0.5) * span);
-      manualOffset.dy += Math.round((clickY - 0.5) * span);
-      drawPreviewLoupe();
+      const cx = (e.clientX - rect.left) / rect.width;
+      const cy = (e.clientY - rect.top) / rect.height;
+      manualOffset.dx += Math.round((cx - 0.5) * 48);
+      manualOffset.dy += Math.round((cy - 0.5) * 48);
+      drawLoupe();
     });
 
-    function resetUI() {
-      if (progressTimer) clearInterval(progressTimer);
-      if (typingTimer) clearInterval(typingTimer);
-      if (activeBlobUrl) {
-        URL.revokeObjectURL(activeBlobUrl);
-        activeBlobUrl = null;
-      }
-      resultVideo.pause();
-      resultVideo.removeAttribute('src');
-      resultVideo.load();
-      resultVideo.classList.add('hidden');
-      resultImage.classList.add('hidden');
-      resultCard.classList.add('hidden');
-      errorCard.classList.add('hidden');
-      progressCard.classList.add('hidden');
-      previewBox.classList.remove('hidden');
-      manualOffset = { dx: 0, dy: 0 };
-      fileInput.value = '';
-    }
-
-    document.getElementById('backBtn').addEventListener('click', () => {
-      resetUI();
-      workView.classList.add('hidden');
-      uploadView.classList.remove('hidden');
-    });
-
-    document.getElementById('anotherBtn').addEventListener('click', () => {
-      resetUI();
-      workView.classList.add('hidden');
-      uploadView.classList.remove('hidden');
-    });
-
-    fileInput.addEventListener('change', (e) => {
-      const file = e.target.files[0];
+    fileInput.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
       if (!file) return;
       selectedFile = file;
       manualOffset = { dx: 0, dy: 0 };
@@ -325,9 +290,9 @@
       uploadView.classList.add('hidden');
       workView.classList.remove('hidden');
       previewBox.classList.remove('hidden');
-      resultCard.classList.add('hidden');
-      errorCard.classList.add('hidden');
       progressCard.classList.add('hidden');
+      errorCard.classList.add('hidden');
+      resultCard.classList.add('hidden');
       statusDot.className = 'w-2.5 h-2.5 rounded-full bg-sage';
       statusText.textContent = 'Verify target spot & tap Remove';
 
@@ -335,12 +300,9 @@
       if (file.type.startsWith('image/')) {
         const img = new Image();
         img.onload = () => {
-          firstFrameCanvas = document.createElement('canvas');
-          firstFrameCanvas.width = img.naturalWidth;
-          firstFrameCanvas.height = img.naturalHeight;
-          firstFrameCanvas.getContext('2d').drawImage(img, 0, 0);
-          URL.revokeObjectURL(url);
-          drawPreviewLoupe();
+          mediaDims = { w: img.naturalWidth, h: img.naturalHeight };
+          previewImgSource = img;
+          drawLoupe();
         };
         img.src = url;
       } else {
@@ -348,117 +310,156 @@
         vid.muted = true;
         vid.playsInline = true;
         vid.preload = 'auto';
-        let captured = false;
-
-        const captureFirstFrame = () => {
-          if (captured || !vid.videoWidth || !vid.videoHeight) return;
-          captured = true;
-          firstFrameCanvas = document.createElement('canvas');
-          firstFrameCanvas.width = vid.videoWidth;
-          firstFrameCanvas.height = vid.videoHeight;
-          firstFrameCanvas.getContext('2d').drawImage(vid, 0, 0);
-          URL.revokeObjectURL(url);
-          drawPreviewLoupe();
-        };
-
-        vid.onloadeddata = () => {
-          if (vid.readyState >= 2) {
-            vid.currentTime = 0.05;
-          }
-        };
-        vid.onseeked = captureFirstFrame;
-        vid.oncanplay = () => {
-          setTimeout(captureFirstFrame, 120);
-        };
         vid.src = url;
-        vid.load();
+        vid.onloadeddata = () => {
+          mediaDims = { w: vid.videoWidth, h: vid.videoHeight };
+          vid.currentTime = Math.min(0.1, (vid.duration || 1) * 0.05);
+        };
+        vid.onseeked = () => {
+          const snap = document.createElement('canvas');
+          snap.width = vid.videoWidth;
+          snap.height = vid.videoHeight;
+          snap.getContext('2d').drawImage(vid, 0, 0);
+          previewImgSource = snap;
+          drawLoupe();
+        };
       }
     });
 
-    async function runProPainterJob() {
-      const rawUrl = SERVER_URL.trim().replace(/\/+$/, '');
-      if (!selectedFile) return;
-
+    async function processWithProPainter() {
       previewBox.classList.add('hidden');
       errorCard.classList.add('hidden');
       resultCard.classList.add('hidden');
       progressCard.classList.remove('hidden');
       statusDot.className = 'w-2.5 h-2.5 rounded-full bg-coral animate-pulse';
-      statusText.textContent = 'Processing...';
 
-      const startTime = Date.now();
-      progressBar.style.width = '12%';
-      progressPct.textContent = '0s';
-
-      const modeWord = selectedMode === 'gemini' ? 'Gemini' : selectedMode === 'heygen' ? 'HeyGen' : 'Corner';
-      const steps = [
+      const presetWord = selectedMode === 'gemini' ? 'Gemini' : (selectedMode === 'heygen' ? 'HeyGen' : 'logo');
+      const typingSteps = [
         'Removing',
-        `Removing ${modeWord}`,
-        `Removing ${modeWord} watermark`
+        `Removing ${presetWord}`,
+        `Removing ${presetWord} watermark`,
+        `Removing ${presetWord} watermark .`,
+        `Removing ${presetWord} watermark ..`,
+        `Removing ${presetWord} watermark ...`,
+        `Removing ${presetWord} watermark ....`,
+        `Removing ${presetWord} watermark .....`
       ];
       let stepIdx = 0;
-      let dotCount = 0;
-      progressLabel.textContent = steps[0];
+      progressLabel.textContent = typingSteps[0];
+      statusText.textContent = typingSteps[0];
 
-      if (typingTimer) clearInterval(typingTimer);
-      typingTimer = setInterval(() => {
-        if (stepIdx < steps.length - 1) {
+      const typingTimer = setInterval(() => {
+        if (stepIdx < 2) {
           stepIdx++;
-          progressLabel.textContent = steps[stepIdx];
         } else {
-          dotCount = (dotCount % 6) + 1;
-          progressLabel.textContent = `${steps[steps.length - 1]}${'.'.repeat(dotCount)}`;
+          stepIdx = 2 + ((stepIdx - 2 + 1) % 6);
         }
-      }, 950);
+        const msg = typingSteps[stepIdx];
+        progressLabel.textContent = msg;
+        statusText.textContent = msg;
+      }, 750);
 
-      if (progressTimer) clearInterval(progressTimer);
-      progressTimer = setInterval(() => {
-        const elapsed = Math.floor((Date.now() - startTime) / 1000);
-        const barPct = Math.min(96, 12 + Math.round(elapsed * 1.1));
-        progressBar.style.width = `${barPct}%`;
-        progressPct.textContent = `${elapsed}s`;
+      let elapsedSec = 0;
+      progressBar.style.width = '10%';
+      progressPct.textContent = '0s';
+      const progressTimer = setInterval(() => {
+        elapsedSec += 1;
+        progressPct.textContent = `${elapsedSec}s`;
+        const pct = Math.min(94, 10 + Math.round((1 - Math.exp(-elapsedSec / 35)) * 84));
+        progressBar.style.width = `${pct}%`;
       }, 1000);
 
       try {
-        const app = await Client.connect(rawUrl);
-        const result = await app.predict('/clean_watermark', [
-          selectedFile,
-          selectedMode,
-          selectedCorner,
-          manualOffset.dx,
-          manualOffset.dy
-        ]);
+        const serverUrl = await getActiveServerUrl();
+
+        const formData = new FormData();
+        formData.append('files', selectedFile, selectedFile.name);
+        const upRes = await fetch(`${serverUrl}/gradio_api/upload`, {
+          method: 'POST',
+          body: formData
+        });
+        if (!upRes.ok) throw new Error(`Upload failed (${upRes.status})`);
+        const uploadedPaths = await upRes.json();
+        const remotePath = uploadedPaths[0];
+
+        const callRes = await fetch(`${serverUrl}/gradio_api/call/clean_watermark`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            data: [
+              { path: remotePath, meta: { _type: 'gradio.FileData' } },
+              selectedMode,
+              selectedCorner,
+              manualOffset.dx,
+              manualOffset.dy
+            ]
+          })
+        });
+        if (!callRes.ok) throw new Error(`Server rejected job (${callRes.status})`);
+        const { event_id } = await callRes.json();
+
+        const sseRes = await fetch(`${serverUrl}/gradio_api/call/clean_watermark/${event_id}`);
+        if (!sseRes.ok) throw new Error(`Stream error (${sseRes.status})`);
+        const sseText = await sseRes.text();
+
+        const lines = sseText.split('\n');
+        let resultData = null;
+        let lastEvent = '';
+        for (const line of lines) {
+          if (line.startsWith('event:')) {
+            lastEvent = line.slice(6).trim();
+          } else if (line.startsWith('data:')) {
+            const payload = line.slice(5).trim();
+            if (lastEvent === 'error') {
+              throw new Error(`ProPainter error: ${payload}`);
+            }
+            if (lastEvent === 'complete') {
+              resultData = JSON.parse(payload);
+            }
+          }
+        }
+
+        if (!resultData || !resultData[0]) {
+          throw new Error('Empty output from ProPainter.');
+        }
+
+        const outInfo = resultData[0];
+        const fileUrl = outInfo.url || `${serverUrl}/gradio_api/file=${outInfo.path}`;
+
+        const outFileRes = await fetch(fileUrl);
+        if (!outFileRes.ok) throw new Error('Failed to download cleaned file.');
+        const blob = await outFileRes.blob();
 
         clearInterval(progressTimer);
         clearInterval(typingTimer);
-        const outPayload = result?.data?.[0];
-        const outUrl = typeof outPayload === 'string' ? outPayload : outPayload?.url;
-        if (!outUrl) throw new Error('Empty response from server.');
-
-        const resp = await fetch(outUrl);
-        const blob = await resp.blob();
         if (activeBlobUrl) URL.revokeObjectURL(activeBlobUrl);
         activeBlobUrl = URL.createObjectURL(blob);
 
         progressBar.style.width = '100%';
-        progressPct.textContent = 'Done';
-        statusDot.className = 'w-2.5 h-2.5 rounded-full bg-sage';
-        statusText.textContent = 'Watermark Removed!';
+        progressPct.textContent = `${elapsedSec}s`;
+        progressLabel.textContent = 'Completed!';
 
-        progressCard.classList.add('hidden');
-        resultCard.classList.remove('hidden');
+        setTimeout(() => {
+          progressCard.classList.add('hidden');
+          resultCard.classList.remove('hidden');
+          statusDot.className = 'w-2.5 h-2.5 rounded-full bg-sage';
+          statusText.textContent = 'Watermark removed cleanly!';
 
-        if (selectedFile.type.startsWith('image/')) {
-          resultImage.src = activeBlobUrl;
-          resultImage.classList.remove('hidden');
+          const isImage = selectedFile.type.startsWith('image/');
+          if (isImage) {
+            resultVideo.classList.add('hidden');
+            resultImage.classList.remove('hidden');
+            resultImage.src = activeBlobUrl;
+            downloadBtn.download = `clean_${selectedFile.name.replace(/\.[^.]+$/, '')}.png`;
+          } else {
+            resultImage.classList.add('hidden');
+            resultVideo.classList.remove('hidden');
+            resultVideo.src = activeBlobUrl;
+            downloadBtn.download = `clean_${selectedFile.name.replace(/\.[^.]+$/, '')}.mp4`;
+          }
           downloadBtn.href = activeBlobUrl;
-          downloadBtn.download = 'clean_photo.png';
-        } else {
-          resultVideo.src = activeBlobUrl;
-          resultVideo.classList.remove('hidden');
-          downloadBtn.href = activeBlobUrl;
-          downloadBtn.download = 'clean_video.mp4';
-        }
+        }, 300);
+
       } catch (err) {
         clearInterval(progressTimer);
         clearInterval(typingTimer);
@@ -466,12 +467,9 @@
         errorCard.classList.remove('hidden');
         statusDot.className = 'w-2.5 h-2.5 rounded-full bg-coral';
         statusText.textContent = 'Connection error';
-        errorMsg.textContent = `Server error: ${err?.message || 'Could not reach server.'}`;
+        errorMsg.textContent = `${err.message}`;
       }
     }
-
-    startCleanBtn.addEventListener('click', runProPainterJob);
-    document.getElementById('retryBtn').addEventListener('click', runProPainterJob);
   </script>
 </body>
 </html>
