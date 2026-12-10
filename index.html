@@ -29,6 +29,7 @@
     * { -webkit-tap-highlight-color: transparent; }
     body { font-family: 'Nunito', sans-serif; overscroll-behavior-y: none; }
     .cozy-shadow { box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.25); }
+    input[type="range"] { accent-color: #E07A5F; }
   </style>
 </head>
 <body class="bg-day-bg dark:bg-night-bg text-day-text dark:text-night-text min-h-screen transition-colors duration-200 flex flex-col items-center px-3 py-5 sm:py-8">
@@ -72,15 +73,15 @@
       <div class="grid grid-cols-3 gap-2">
         <button type="button" data-mode="gemini" class="mode-btn p-2.5 rounded-2xl text-center bg-coral text-white shadow-sm transition">
           <p class="text-xs font-extrabold">Gemini / Veo</p>
-          <p class="text-[10px] opacity-85 font-semibold">Sparkle Star</p>
+          <p class="text-[10px] opacity-85 font-semibold">Auto Sparkle</p>
         </button>
         <button type="button" data-mode="heygen" class="mode-btn p-2.5 rounded-2xl text-center bg-day-soft dark:bg-night-soft text-day-text dark:text-night-text transition">
           <p class="text-xs font-extrabold">HeyGen / Sora</p>
-          <p class="text-[10px] text-day-muted dark:text-night-muted font-semibold">Badge Pill</p>
+          <p class="text-[10px] text-day-muted dark:text-night-muted font-semibold">Drag & Resize</p>
         </button>
         <button type="button" data-mode="custom" class="mode-btn p-2.5 rounded-2xl text-center bg-day-soft dark:bg-night-soft text-day-text dark:text-night-text transition">
-          <p class="text-xs font-extrabold">TikTok / Reels</p>
-          <p class="text-[10px] text-day-muted dark:text-night-muted font-semibold">Corner Tag</p>
+          <p class="text-xs font-extrabold">TikTok / Any</p>
+          <p class="text-[10px] text-day-muted dark:text-night-muted font-semibold">Custom Box</p>
         </button>
       </div>
 
@@ -108,13 +109,30 @@
         </div>
       </div>
 
-      <!-- Target Preview & Fine Offset -->
+      <!-- Target Preview (Zoomed for Gemini, Full-Frame Drag & Resize for HeyGen/Custom) -->
       <div id="previewBox" class="p-3 rounded-2xl bg-day-soft/60 dark:bg-night-soft/60 space-y-2.5">
         <div class="flex justify-between text-[10px] font-extrabold uppercase">
-          <span class="text-coral">Target Spot Preview</span>
-          <span class="text-day-muted dark:text-night-muted">Tap box if shifted</span>
+          <span class="text-coral" id="previewTitle">Target Spot Preview</span>
+          <span class="text-day-muted dark:text-night-muted" id="previewHint">Tap box if shifted</span>
         </div>
-        <canvas id="targetLoupe" class="w-36 h-36 mx-auto rounded-xl bg-black/20 cursor-crosshair block"></canvas>
+
+        <canvas id="targetLoupe" class="w-36 h-36 mx-auto rounded-xl bg-black/20 cursor-crosshair block touch-none"></canvas>
+
+        <!-- Full-frame interactive box for HeyGen / Custom watermarks -->
+        <div id="fullFrameEditor" class="hidden space-y-2.5">
+          <canvas id="fullCanvas" class="w-full max-h-64 object-contain mx-auto rounded-xl bg-black/30 cursor-move block touch-none"></canvas>
+          <div class="grid grid-cols-2 gap-2.5 pt-1">
+            <label class="text-[11px] font-bold text-day-muted dark:text-night-muted space-y-1">
+              <span>Width: <strong id="boxWVal" class="text-day-text dark:text-night-text">140px</strong></span>
+              <input id="boxWSlider" type="range" min="32" max="450" value="140" class="w-full h-1.5 rounded-lg cursor-pointer" />
+            </label>
+            <label class="text-[11px] font-bold text-day-muted dark:text-night-muted space-y-1">
+              <span>Height: <strong id="boxHVal" class="text-day-text dark:text-night-text">50px</strong></span>
+              <input id="boxHSlider" type="range" min="24" max="300" value="50" class="w-full h-1.5 rounded-lg cursor-pointer" />
+            </label>
+          </div>
+        </div>
+
         <button id="startCleanBtn" type="button" class="w-full py-3 rounded-2xl bg-coral text-white text-xs font-extrabold shadow-md hover:opacity-90 transition">✨ Remove Watermark</button>
       </div>
 
@@ -184,17 +202,22 @@
     let previewImgSource = null;
     let mediaDims = { w: 0, h: 0 };
     let manualOffset = { dx: 0, dy: 0 };
+    let customBox = { x: 0, y: 0, bw: 140, bh: 50 };
+    let isDraggingBox = false;
+    let dragStart = { px: 0, py: 0, bx: 0, by: 0 };
 
     const PRESET_TITLES = {
       gemini: 'Gemini Logo Remover',
       heygen: 'HeyGen / Sora Remover',
-      custom: 'TikTok / Reels Remover'
+      custom: 'Custom Logo Remover'
     };
 
     const $ = (id) => document.getElementById(id);
     const uploadView = $('uploadView'), workView = $('workView'), fileInput = $('fileInput');
     const statusDot = $('statusDot'), statusText = $('statusText');
     const previewBox = $('previewBox'), targetLoupe = $('targetLoupe');
+    const fullFrameEditor = $('fullFrameEditor'), fullCanvas = $('fullCanvas');
+    const boxWSlider = $('boxWSlider'), boxHSlider = $('boxHSlider');
     const progressCard = $('progressCard'), progressLabel = $('progressLabel');
     const progressPct = $('progressPct'), progressBar = $('progressBar');
     const errorCard = $('errorCard'), errorMsg = $('errorMsg');
@@ -243,18 +266,41 @@
     $('retryBtn').addEventListener('click', () => { if (selectedFile) processWithProPainter(); });
     $('startCleanBtn').addEventListener('click', () => { if (selectedFile) processWithProPainter(); });
 
-    function getCornerBox(w, h) {
+    function initDefaultBox(w, h) {
       const isLarge = (w > 1024 && h > 1024);
       let bw = isLarge ? 96 : 48;
       let bh = isLarge ? 96 : 48;
       const margin = isLarge ? 64 : 32;
       if (selectedMode === 'heygen') {
-        bw = Math.round(w * (isLarge ? 0.14 : 0.18));
-        bh = Math.round(h * 0.055);
+        bw = Math.round(w * (isLarge ? 0.18 : 0.22));
+        bh = Math.round(h * 0.065);
       } else if (selectedMode === 'custom') {
-        bw = Math.round(w * (isLarge ? 0.16 : 0.21));
-        bh = Math.round(h * 0.07);
+        bw = Math.round(w * (isLarge ? 0.20 : 0.24));
+        bh = Math.round(h * 0.08);
       }
+      let x = w - bw - margin, y = h - bh - margin;
+      if (selectedCorner === 'bl') { x = margin; y = h - bh - margin; }
+      else if (selectedCorner === 'tl') { x = margin; y = margin; }
+      else if (selectedCorner === 'tr') { x = w - bw - margin; y = margin; }
+      customBox = {
+        x: Math.max(0, Math.min(w - bw, x)),
+        y: Math.max(0, Math.min(h - bh, y)),
+        bw,
+        bh
+      };
+      boxWSlider.max = Math.max(64, Math.round(w * 0.65));
+      boxHSlider.max = Math.max(48, Math.round(h * 0.45));
+      boxWSlider.value = bw;
+      boxHSlider.value = bh;
+      $('boxWVal').textContent = `${bw}px`;
+      $('boxHVal').textContent = `${bh}px`;
+    }
+
+    function getGeminiCornerBox(w, h) {
+      const isLarge = (w > 1024 && h > 1024);
+      const bw = isLarge ? 96 : 48;
+      const bh = isLarge ? 96 : 48;
+      const margin = isLarge ? 64 : 32;
       let x = w - bw - margin, y = h - bh - margin;
       if (selectedCorner === 'bl') { x = margin; y = h - bh - margin; }
       else if (selectedCorner === 'tl') { x = margin; y = margin; }
@@ -264,36 +310,121 @@
       return { x, y, bw, bh };
     }
 
-    function drawLoupe() {
-      const ctx = targetLoupe.getContext('2d');
-      targetLoupe.width = 160;
-      targetLoupe.height = 160;
-      ctx.clearRect(0, 0, 160, 160);
+    function drawPreview() {
       if (!mediaDims.w) return;
-      const box = getCornerBox(mediaDims.w, mediaDims.h);
-      const pad = 42;
-      const sx = Math.max(0, Math.min(mediaDims.w - (box.bw + pad * 2), box.x - pad));
-      const sy = Math.max(0, Math.min(mediaDims.h - (box.bh + pad * 2), box.y - pad));
-      const sw = Math.min(mediaDims.w - sx, box.bw + pad * 2);
-      const sh = Math.min(mediaDims.h - sy, box.bh + pad * 2);
+      if (selectedMode === 'gemini') {
+        targetLoupe.classList.remove('hidden');
+        fullFrameEditor.classList.add('hidden');
+        $('previewTitle').textContent = 'Target Spot Preview';
+        $('previewHint').textContent = 'Tap box if shifted';
 
-      if (previewImgSource) {
-        ctx.drawImage(previewImgSource, sx, sy, sw, sh, 0, 0, 160, 160);
+        const ctx = targetLoupe.getContext('2d');
+        targetLoupe.width = 160;
+        targetLoupe.height = 160;
+        ctx.clearRect(0, 0, 160, 160);
+        const box = getGeminiCornerBox(mediaDims.w, mediaDims.h);
+        const pad = 42;
+        const sx = Math.max(0, Math.min(mediaDims.w - (box.bw + pad * 2), box.x - pad));
+        const sy = Math.max(0, Math.min(mediaDims.h - (box.bh + pad * 2), box.y - pad));
+        const sw = Math.min(mediaDims.w - sx, box.bw + pad * 2);
+        const sh = Math.min(mediaDims.h - sy, box.bh + pad * 2);
+
+        if (previewImgSource) {
+          ctx.drawImage(previewImgSource, sx, sy, sw, sh, 0, 0, 160, 160);
+        }
+        ctx.strokeStyle = '#E07A5F';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([5, 4]);
+        ctx.strokeRect(((box.x - sx) / sw) * 160, ((box.y - sy) / sh) * 160, (box.bw / sw) * 160, (box.bh / sh) * 160);
+      } else {
+        targetLoupe.classList.add('hidden');
+        fullFrameEditor.classList.remove('hidden');
+        $('previewTitle').textContent = 'Drag Box Over Watermark';
+        $('previewHint').textContent = 'Move & resize below';
+
+        const maxCanvasW = 360;
+        const scale = Math.min(1, maxCanvasW / mediaDims.w);
+        fullCanvas.width = Math.round(mediaDims.w * scale);
+        fullCanvas.height = Math.round(mediaDims.h * scale);
+        const ctx = fullCanvas.getContext('2d');
+        ctx.clearRect(0, 0, fullCanvas.width, fullCanvas.height);
+
+        if (previewImgSource) {
+          ctx.drawImage(previewImgSource, 0, 0, fullCanvas.width, fullCanvas.height);
+        }
+        const rx = customBox.x * scale;
+        const ry = customBox.y * scale;
+        const rw = customBox.bw * scale;
+        const rh = customBox.bh * scale;
+
+        ctx.fillStyle = 'rgba(224, 122, 95, 0.25)';
+        ctx.fillRect(rx, ry, rw, rh);
+        ctx.strokeStyle = '#E07A5F';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([5, 3]);
+        ctx.strokeRect(rx, ry, rw, rh);
       }
-      ctx.strokeStyle = '#E07A5F';
-      ctx.lineWidth = 2.5;
-      ctx.setLineDash([5, 4]);
-      ctx.strokeRect(((box.x - sx) / sw) * 160, ((box.y - sy) / sh) * 160, (box.bw / sw) * 160, (box.bh / sh) * 160);
     }
 
     targetLoupe.addEventListener('click', (e) => {
-      if (!mediaDims.w) return;
+      if (!mediaDims.w || selectedMode !== 'gemini') return;
       const rect = targetLoupe.getBoundingClientRect();
       const cx = (e.clientX - rect.left) / rect.width;
       const cy = (e.clientY - rect.top) / rect.height;
       manualOffset.dx += Math.round((cx - 0.5) * 48);
       manualOffset.dy += Math.round((cy - 0.5) * 48);
-      drawLoupe();
+      drawPreview();
+    });
+
+    function getCanvasPointerPos(e) {
+      const rect = fullCanvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      return {
+        x: ((clientX - rect.left) / rect.width) * mediaDims.w,
+        y: ((clientY - rect.top) / rect.height) * mediaDims.h
+      };
+    }
+
+    fullCanvas.addEventListener('pointerdown', (e) => {
+      if (!mediaDims.w || selectedMode === 'gemini') return;
+      isDraggingBox = true;
+      fullCanvas.setPointerCapture(e.pointerId);
+      const pt = getCanvasPointerPos(e);
+      // Center box smoothly near tap if tapped outside, or drag smoothly from grab point
+      if (pt.x < customBox.x || pt.x > customBox.x + customBox.bw || pt.y < customBox.y || pt.y > customBox.y + customBox.bh) {
+        customBox.x = Math.round(Math.max(0, Math.min(mediaDims.w - customBox.bw, pt.x - customBox.bw / 2)));
+        customBox.y = Math.round(Math.max(0, Math.min(mediaDims.h - customBox.bh, pt.y - customBox.bh / 2)));
+        drawPreview();
+      }
+      dragStart = { px: pt.x, py: pt.y, bx: customBox.x, by: customBox.y };
+    });
+
+    fullCanvas.addEventListener('pointermove', (e) => {
+      if (!isDraggingBox) return;
+      const pt = getCanvasPointerPos(e);
+      const nx = dragStart.bx + (pt.x - dragStart.px);
+      const ny = dragStart.by + (pt.y - dragStart.py);
+      customBox.x = Math.round(Math.max(0, Math.min(mediaDims.w - customBox.bw, nx)));
+      customBox.y = Math.round(Math.max(0, Math.min(mediaDims.h - customBox.bh, ny)));
+      drawPreview();
+    });
+
+    fullCanvas.addEventListener('pointerup', () => { isDraggingBox = false; });
+    fullCanvas.addEventListener('pointercancel', () => { isDraggingBox = false; });
+
+    boxWSlider.addEventListener('input', () => {
+      customBox.bw = parseInt(boxWSlider.value, 10);
+      customBox.x = Math.max(0, Math.min(mediaDims.w - customBox.bw, customBox.x));
+      $('boxWVal').textContent = `${customBox.bw}px`;
+      drawPreview();
+    });
+
+    boxHSlider.addEventListener('input', () => {
+      customBox.bh = parseInt(boxHSlider.value, 10);
+      customBox.y = Math.max(0, Math.min(mediaDims.h - customBox.bh, customBox.y));
+      $('boxHVal').textContent = `${customBox.bh}px`;
+      drawPreview();
     });
 
     fileInput.addEventListener('change', async (e) => {
@@ -309,7 +440,7 @@
       errorCard.classList.add('hidden');
       resultCard.classList.add('hidden');
       statusDot.className = 'w-2.5 h-2.5 rounded-full bg-sage';
-      statusText.textContent = 'Verify target spot & tap Remove';
+      statusText.textContent = selectedMode === 'gemini' ? 'Verify target spot & tap Remove' : 'Place box over logo & tap Remove';
 
       const url = URL.createObjectURL(file);
       if (file.type.startsWith('image/')) {
@@ -317,7 +448,8 @@
         img.onload = () => {
           mediaDims = { w: img.naturalWidth, h: img.naturalHeight };
           previewImgSource = img;
-          drawLoupe();
+          initDefaultBox(mediaDims.w, mediaDims.h);
+          drawPreview();
         };
         img.src = url;
       } else {
@@ -328,7 +460,8 @@
         vid.src = url;
         vid.onloadeddata = () => {
           mediaDims = { w: vid.videoWidth, h: vid.videoHeight };
-          vid.currentTime = Math.min(0.1, (vid.duration || 1) * 0.05);
+          initDefaultBox(mediaDims.w, mediaDims.h);
+          vid.currentTime = Math.min(0.25, (vid.duration || 1) * 0.08);
         };
         vid.onseeked = () => {
           const snap = document.createElement('canvas');
@@ -336,7 +469,7 @@
           snap.height = vid.videoHeight;
           snap.getContext('2d').drawImage(vid, 0, 0);
           previewImgSource = snap;
-          drawLoupe();
+          drawPreview();
         };
       }
     });
@@ -397,18 +530,32 @@
         const uploadedPaths = await upRes.json();
         const remotePath = uploadedPaths[0];
 
-        const callRes = await fetchWithRetry(`${serverUrl}/gradio_api/call/clean_watermark`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            data: [
+        // For Gemini: pass exact offset (dx, dy) with custom_bw=0 so 98% auto mode stays untouched!
+        // For HeyGen / Custom: pass exact dragged box coordinates (x, y, bw, bh)!
+        const payloadData = selectedMode === 'gemini'
+          ? [
+              { path: remotePath, meta: { _type: 'gradio.FileData' } },
+              'gemini',
+              selectedCorner,
+              manualOffset.dx,
+              manualOffset.dy,
+              0,
+              0
+            ]
+          : [
               { path: remotePath, meta: { _type: 'gradio.FileData' } },
               selectedMode,
               selectedCorner,
-              manualOffset.dx,
-              manualOffset.dy
-            ]
-          })
+              customBox.x,
+              customBox.y,
+              customBox.bw,
+              customBox.bh
+            ];
+
+        const callRes = await fetchWithRetry(`${serverUrl}/gradio_api/call/clean_watermark`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ data: payloadData })
         });
         if (!callRes.ok) throw new Error(`Server rejected job (${callRes.status})`);
         const { event_id } = await callRes.json();
