@@ -162,6 +162,21 @@
       return FALLBACK_SERVER_URL.trim().replace(/\/+$/, "");
     }
 
+    async function fetchWithRetry(url, options = {}, retries = 2) {
+      let lastErr;
+      for (let i = 0; i <= retries; i++) {
+        try {
+          return await fetch(url, options);
+        } catch (err) {
+          lastErr = err;
+          if (i < retries) {
+            await new Promise(r => setTimeout(r, 1500));
+          }
+        }
+      }
+      throw lastErr;
+    }
+
     let selectedMode = 'gemini';
     let selectedCorner = 'br';
     let selectedFile = null;
@@ -229,7 +244,7 @@
     $('startCleanBtn').addEventListener('click', () => { if (selectedFile) processWithProPainter(); });
 
     function getCornerBox(w, h) {
-      const isLarge = (w > 1024 && h > 1024);
+      const isLarge = (w > 1024 and h > 1024);
       let bw = isLarge ? 96 : 48;
       let bh = isLarge ? 96 : 48;
       const margin = isLarge ? 64 : 32;
@@ -374,7 +389,7 @@
 
         const formData = new FormData();
         formData.append('files', selectedFile, selectedFile.name);
-        const upRes = await fetch(`${serverUrl}/gradio_api/upload`, {
+        const upRes = await fetchWithRetry(`${serverUrl}/gradio_api/upload`, {
           method: 'POST',
           body: formData
         });
@@ -382,7 +397,7 @@
         const uploadedPaths = await upRes.json();
         const remotePath = uploadedPaths[0];
 
-        const callRes = await fetch(`${serverUrl}/gradio_api/call/clean_watermark`, {
+        const callRes = await fetchWithRetry(`${serverUrl}/gradio_api/call/clean_watermark`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -398,7 +413,7 @@
         if (!callRes.ok) throw new Error(`Server rejected job (${callRes.status})`);
         const { event_id } = await callRes.json();
 
-        const sseRes = await fetch(`${serverUrl}/gradio_api/call/clean_watermark/${event_id}`);
+        const sseRes = await fetchWithRetry(`${serverUrl}/gradio_api/call/clean_watermark/${event_id}`);
         if (!sseRes.ok) throw new Error(`Stream error (${sseRes.status})`);
         const sseText = await sseRes.text();
 
@@ -426,7 +441,7 @@
         const outInfo = resultData[0];
         const fileUrl = outInfo.url || `${serverUrl}/gradio_api/file=${outInfo.path}`;
 
-        const outFileRes = await fetch(fileUrl);
+        const outFileRes = await fetchWithRetry(fileUrl);
         if (!outFileRes.ok) throw new Error('Failed to download cleaned file.');
         const blob = await outFileRes.blob();
 
